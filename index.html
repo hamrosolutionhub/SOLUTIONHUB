@@ -43,6 +43,27 @@
       input:focus, textarea:focus, select:focus { border-color: #FFB627 !important; }
       a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid #FFB627; outline-offset: 2px; }
       @media (max-width: 640px) { input, textarea, select { font-size: 16px !important; } }
+      /* ---- 3D phone ---- */
+      .stage { perspective: 1200px; height: 460px; display: flex; align-items: center; justify-content: center; cursor: grab; touch-action: pan-y; user-select: none; position: relative; }
+      .stage:active { cursor: grabbing; }
+      .phone { --max-spread: -62px; width: 175px; height: 360px; position: relative; transform-style: preserve-3d; transform: rotateX(var(--rx)) rotateY(var(--ry)) rotateZ(var(--rz)); transition: transform .25s ease-out; }
+      .layer { position: absolute; inset: 0; border-radius: 28px; transform: translate3d(calc(var(--z) * var(--spread)), 0, calc(var(--z) * var(--gap))); transition: transform .7s cubic-bezier(.2,.8,.2,1); }
+      .l-back { --z: -1.5; background: linear-gradient(145deg,#2C3D5C,#0B1424 70%); border: 2px solid #44587A; box-shadow: 0 30px 60px rgba(0,0,0,.55); }
+      .l-board { --z: -.5; background: rgba(8,66,54,.92); border: 2px solid #1FA67D; }
+      .l-frame { --z: .5; border: 7px solid #7889A5; box-shadow: inset 0 0 0 2px #1E2C46; pointer-events: none; }
+      .l-screen { --z: 1.5; background: linear-gradient(160deg, #FFB627, #D98A00 45%, #121D31 46%); border: 5px solid #070D18; overflow: hidden; }
+      .l-screen::after { content: ''; position: absolute; inset: 0; background: linear-gradient(115deg, transparent 30%, rgba(255,255,255,.18) 45%, transparent 58%); }
+      .chip { position: absolute; background: #070D18; border: 1px solid #44587A; border-radius: 6px; }
+      .trace { position: absolute; background: #FFB627; opacity: .75; height: 2px; }
+      .floor { position: absolute; bottom: 8px; width: 260px; height: 34px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255,182,39,.28), transparent); }
+
+      /* ---- 3D cards and buttons ---- */
+      .tilt { transform: perspective(800px) rotateX(var(--tx, 0deg)) rotateY(var(--ty, 0deg)); transform-style: preserve-3d; transition: transform .18s ease-out, box-shadow .18s, border-color .18s; box-shadow: 0 6px 0 #060B15, 0 18px 30px rgba(0,0,0,.35); }
+      .tilt:hover { box-shadow: 0 8px 0 #060B15, 0 28px 45px rgba(0,0,0,.5); }
+      .btn-3d { box-shadow: 0 5px 0 #A66A00; transition: transform .1s, box-shadow .1s; }
+      .btn-3d:active { transform: translateY(4px); box-shadow: 0 1px 0 #A66A00; }
+      @media (max-width: 640px) { .stage { height: 400px; } .phone { --max-spread: -44px; width: 140px; height: 290px; } }
+
       @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
     </style>
 </head>
@@ -98,6 +119,54 @@
       const ServiceIcon = ({ icon, className }) => {
         const v = String(icon || '💻');
         return v.startsWith('http') || v.startsWith('data') ? <img src={v} alt="" className={className}/> : v;
+      };
+
+      // Interactive exploded-view phone, built with CSS 3D (no extra library)
+      const Phone3D = () => {
+        const [open, setOpen] = useState(true);
+        const [rot, setRot] = useState({ x: 8, y: -34 });
+        const drag = useRef(null);
+        const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+        const down = (e) => { drag.current = { px: e.clientX, py: e.clientY, ...rot }; e.currentTarget.setPointerCapture(e.pointerId); };
+        const move = (e) => {
+          const d = drag.current; if (!d) return;
+          setRot({ x: clamp(d.x - (e.clientY - d.py) * 0.3, -35, 35), y: clamp(d.y + (e.clientX - d.px) * 0.4, -70, 70) });
+        };
+        const up = () => { drag.current = null; };
+        const turn = (e) => {
+          const step = { ArrowLeft: -10, ArrowRight: 10 }[e.key];
+          if (step) { e.preventDefault(); setRot(r => ({ ...r, y: clamp(r.y + step, -70, 70) })); }
+        };
+        return (
+          <div className="flex flex-col items-center">
+            <div className="stage w-full" tabIndex="0" role="img" aria-label="3D model of a phone. Drag or use the left and right arrow keys to rotate." onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={turn}>
+              <div className="floor"></div>
+              <div className="phone" style={{ '--rx': rot.x + 'deg', '--ry': rot.y + 'deg', '--rz': '4deg', '--gap': open ? '40px' : '6px', '--spread': open ? 'var(--max-spread)' : '0px' }}>
+                <div className="layer l-back">
+                  <div className="chip" style={{ top: 16, left: 16, width: 62, height: 62, borderRadius: 18 }}></div>
+                </div>
+                <div className="layer l-board">
+                  <div className="chip" style={{ top: 26, left: 24, width: 58, height: 58 }}></div>
+                  <div className="chip" style={{ top: 30, right: 22, width: 44, height: 34 }}></div>
+                  <div className="chip" style={{ top: 92, right: 30, width: 30, height: 30 }}></div>
+                  <div className="trace" style={{ top: 100, left: 20, width: 88 }}></div>
+                  <div className="trace" style={{ top: 112, left: 20, width: 60 }}></div>
+                  <div className="absolute left-5 right-5 bottom-6 top-[42%] rounded-xl bg-zinc-800 border border-zinc-600 flex items-center justify-center text-gray-300 text-sm font-semibold">Battery</div>
+                </div>
+                <div className="layer l-frame"></div>
+                <div className="layer l-screen">
+                  <div className="mx-auto mt-2 w-16 h-4 rounded-full bg-black"></div>
+                  <div className="absolute left-4 right-4 bottom-6 space-y-3">
+                    <p className="font-display font-extrabold text-2xl text-white leading-tight">Solution<br/>Hub</p>
+                    <div className="grid grid-cols-4 gap-2">{['📱','💻','📷','🎧'].map(i => <span key={i} className="aspect-square rounded-lg bg-zinc-700 flex items-center justify-center text-sm">{i}</span>)}</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <button onClick={() => setOpen(!open)} aria-pressed={open} className="relative z-10 bg-zinc-800 hover:bg-zinc-700 text-white border border-zinc-600 rounded-lg px-5 py-2.5 text-sm font-bold">{open ? 'Close the phone' : 'Open the phone'}</button>
+            <p className="text-xs text-gray-400 mt-2">Drag the phone to rotate it</p>
+          </div>
+        );
       };
 
       function App() {
@@ -162,6 +231,24 @@
         const [showSettingsModal, setShowSettingsModal] = useState(false);
 
         const [menuOpen, setMenuOpen] = useState(false);
+
+        useEffect(() => {
+          if (!window.matchMedia('(hover: hover) and (prefers-reduced-motion: no-preference)').matches) return;
+          let active = null;
+          const reset = () => { if (active) { active.style.removeProperty('--tx'); active.style.removeProperty('--ty'); active = null; } };
+          const onMove = (e) => {
+            const el = e.target.closest && e.target.closest('.tilt');
+            if (el !== active) reset();
+            if (!el) return;
+            active = el;
+            const r = el.getBoundingClientRect();
+            el.style.setProperty('--tx', (((e.clientY - r.top) / r.height - 0.5) * -10) + 'deg');
+            el.style.setProperty('--ty', (((e.clientX - r.left) / r.width - 0.5) * 10) + 'deg');
+          };
+          document.addEventListener('pointermove', onMove, { passive: true });
+          document.documentElement.addEventListener('pointerleave', reset);
+          return () => { document.removeEventListener('pointermove', onMove); document.documentElement.removeEventListener('pointerleave', reset); };
+        }, []);
 
         // ROUTING ENGINE
         const navigateTo = (targetPage, push = true) => {
@@ -534,26 +621,31 @@
                 <div className="space-y-20">
                   <section className="relative">
                     <div className="board absolute inset-0 pointer-events-none"></div>
-                    <div className="relative max-w-7xl mx-auto px-4 py-12 sm:py-20 grid lg:grid-cols-12 gap-10 lg:gap-14 items-center">
+                    <div className="relative max-w-7xl mx-auto px-4 py-10 sm:py-14 grid lg:grid-cols-12 gap-10 lg:gap-14 items-center">
                       <div className="lg:col-span-7 space-y-6">
                         <h2 className="text-4xl sm:text-5xl xl:text-6xl font-extrabold text-white leading-[1.05]">Phones fixed. Websites built. Photos taken.</h2>
                         <p className="text-base sm:text-lg text-gray-300 max-w-xl leading-relaxed">Mobile repair, web development, a photo studio, genuine accessories and software tools, all at one counter{settings.address ? ` in ${settings.address}` : ''}.</p>
                         <div className="flex flex-wrap gap-3">
-                          <button onClick={() => navigateTo('shopping')} className="bg-amber-400 hover:bg-amber-500 text-black px-6 py-3.5 rounded-lg font-bold text-sm transition">Browse the shop</button>
+                          <button onClick={() => navigateTo('shopping')} className="btn-3d bg-amber-400 hover:bg-amber-500 text-black px-6 py-3.5 rounded-lg font-bold text-sm transition">Browse the shop</button>
                           <button onClick={() => navigateTo('contact')} className="border border-zinc-600 hover:border-amber-400 text-white px-6 py-3.5 rounded-lg font-bold text-sm transition">Visit or contact us</button>
                         </div>
                       </div>
 
+                      <div className="lg:col-span-5"><Phone3D /></div>
+                    </div>
+                  </section>
+
+                  <section className="max-w-7xl mx-auto px-4">
                       {/* Service desk: each row opens WhatsApp with the service pre-filled */}
-                      <div className="lg:col-span-5 bg-zinc-900 border border-zinc-700 rounded-2xl overflow-hidden shadow-2xl shadow-black/50">
+                      <div className="bg-zinc-900 border border-zinc-700 rounded-2xl overflow-hidden shadow-2xl shadow-black/50">
                         <div className="bg-amber-400 text-black px-5 py-4">
                           <h3 className="text-xl font-extrabold">What do you need today?</h3>
                           <p className="text-sm font-medium">Pick a service to ask us on WhatsApp.</p>
                         </div>
-                        <ul className="divide-y divide-dashed divide-zinc-700 max-h-[360px] overflow-y-auto custom-scrollbar">
+                        <ul className="grid sm:grid-cols-2">
                           {(servicesDb.length ? servicesDb : [{id:'a',title:'Mobile repair',icon:'📱'},{id:'b',title:'Website development',icon:'💻'},{id:'c',title:'Photo studio',icon:'📷'},{id:'d',title:'Accessories',icon:'🎧'}]).map(s => (
                             <li key={s.id}>
-                              <a href={`https://wa.me/${String(settings.whatsapp || '').replace(/\D/g, '')}?text=${encodeURIComponent(`Hello Solution Hub, I need help with: ${s.title}`)}`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-4 px-5 py-4 hover:bg-zinc-800 transition">
+                              <a href={`https://wa.me/${String(settings.whatsapp || '').replace(/\D/g, '')}?text=${encodeURIComponent(`Hello Solution Hub, I need help with: ${s.title}`)}`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-4 px-5 py-4 border-t border-dashed border-zinc-700 hover:bg-zinc-800 transition">
                                 <span className="w-10 h-10 shrink-0 rounded-lg bg-zinc-950 flex items-center justify-center text-xl"><ServiceIcon icon={s.icon} className="w-6 h-6 object-contain"/></span>
                                 <span className="flex-1 font-semibold text-white">{s.title}</span>
                                 <span className="text-emerald-400"><SocialIcons.WhatsApp/></span>
@@ -562,7 +654,6 @@
                           ))}
                         </ul>
                       </div>
-                    </div>
                   </section>
 
                   {slideshow}
@@ -584,7 +675,7 @@
                       </div>
                       <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
                         {servicesDb.map(s => (
-                          <button key={s.id} onClick={()=>navigateTo('services')} className="text-left bg-zinc-900 p-6 rounded-2xl border border-zinc-800 hover:border-amber-400 transition space-y-3">
+                          <button key={s.id} onClick={()=>navigateTo('services')} className="tilt text-left bg-zinc-900 p-6 rounded-2xl border border-zinc-800 hover:border-amber-400 transition space-y-3">
                             <span className="text-3xl block"><ServiceIcon icon={s.icon} className="w-9 h-9 object-contain"/></span>
                             <h4 className="font-bold text-lg text-white">{s.title}</h4>
                             <p className="text-sm text-gray-400 leading-relaxed line-clamp-3">{s.description}</p>
@@ -648,7 +739,7 @@
                         const waLink = `https://wa.me/${cleanNum}?text=${waText}`;
 
                         return (
-                          <div key={prod.id} className="bg-zinc-900 rounded-2xl shadow-xl border border-zinc-800 overflow-hidden flex flex-col justify-between group relative">
+                          <div key={prod.id} className="tilt bg-zinc-900 rounded-2xl shadow-xl border border-zinc-800 overflow-hidden flex flex-col justify-between group relative">
                             <div className="cursor-pointer" onClick={() => openProductModal(prod)}>
                               <div className="overflow-hidden bg-zinc-950 relative h-36 sm:h-44 flex items-center justify-center">
                                 <img src={prod.image || 'https://placehold.co/400x400/18181b/f59e0b?text=No+Image'} alt={prod.name} className="w-full h-full object-cover group-hover:scale-105 transition duration-300" onError={(e)=>e.target.src='https://placehold.co/400x400/18181b/f59e0b?text=Error'} />
@@ -693,7 +784,7 @@
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                     {servicesDb.map(s => (
-                      <div key={s.id} className="bg-zinc-900 p-8 rounded-2xl border border-zinc-800 space-y-4 hover:border-amber-500/50 transition">
+                      <div key={s.id} className="tilt bg-zinc-900 p-8 rounded-2xl border border-zinc-800 space-y-4 hover:border-amber-500/50 transition">
                         <div className="text-4xl w-14 h-14 bg-zinc-950 text-amber-400 rounded-2xl flex items-center justify-center border border-zinc-800">{s.icon.startsWith('http') || s.icon.startsWith('data') ? <img src={s.icon} className="w-8 h-8 object-contain"/> : s.icon}</div>
                         <h3 className="font-bold text-lg text-white ">{s.title}</h3>
                         <p className="text-xs text-gray-400 leading-relaxed whitespace-pre-wrap">{s.description}</p>
@@ -721,7 +812,7 @@
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                     {blogsDb.map(b => (
-                      <div key={b.id} className="bg-zinc-900 rounded-2xl border border-zinc-800 overflow-hidden flex flex-col group hover:border-amber-500/40 transition">
+                      <div key={b.id} className="tilt bg-zinc-900 rounded-2xl border border-zinc-800 overflow-hidden flex flex-col group hover:border-amber-500/40 transition">
                         {b.image && <div className="h-56 overflow-hidden bg-black cursor-pointer" onClick={()=>openBlogModal(b)}><img src={b.image} className="w-full h-full object-cover group-hover:scale-105 transition duration-500"/></div>}
                         <div className="p-6 space-y-3 flex-grow flex flex-col justify-between">
                           <div>
@@ -806,7 +897,7 @@
                   </div>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                     {galleryDb.map(g => (
-                      <div key={g.id} className="bg-zinc-900 rounded-2xl border border-zinc-800 overflow-hidden group relative shadow-lg cursor-pointer" onClick={()=>setSelectedGallery(g)}>
+                      <div key={g.id} className="tilt bg-zinc-900 rounded-2xl border border-zinc-800 overflow-hidden group relative shadow-lg cursor-pointer" onClick={()=>setSelectedGallery(g)}>
                         <img src={g.image} className="w-full h-48 sm:h-64 object-cover group-hover:scale-110 transition duration-500" onError={(e)=>e.target.src='https://placehold.co/400x400/18181b/f59e0b?text=Error'}/>
                         <div className="absolute inset-0 bg-gradient-to-t from-black via-black/80 to-transparent opacity-0 group-hover:opacity-100 transition duration-300 flex flex-col justify-end p-4">
                           <h4 className="font-bold text-sm text-white ">{g.title}</h4>
@@ -841,7 +932,7 @@
                     {/* 3 in one row grid */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6 max-w-4xl mx-auto">
                       {team.map(member => (
-                        <div key={member.id} className="bg-zinc-900 p-6 rounded-2xl shadow-xl border border-zinc-800 text-center space-y-3 relative overflow-hidden group">
+                        <div key={member.id} className="tilt bg-zinc-900 p-6 rounded-2xl shadow-xl border border-zinc-800 text-center space-y-3 relative overflow-hidden group">
                           <div className="w-24 h-24 bg-zinc-800 rounded-full mx-auto overflow-hidden border-2 border-amber-500 shadow-[0_0_15px_rgba(245,158,11,0.3)] relative z-10">
                             <img src={member.image || 'https://placehold.co/200x200/18181b/f59e0b?text=User'} className="w-full h-full object-cover group-hover:scale-110 transition" />
                           </div>
@@ -933,7 +1024,7 @@
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 sm:gap-6">
                     {filteredDownloads.map(item => (
-                      <div key={item.id} className="bg-zinc-900 rounded-2xl border border-zinc-800 overflow-hidden flex flex-col justify-between hover:border-amber-500/40 transition group">
+                      <div key={item.id} className="tilt bg-zinc-900 rounded-2xl border border-zinc-800 overflow-hidden flex flex-col justify-between hover:border-amber-500/40 transition group">
                         <div className="flex gap-4 p-4 items-center border-b border-zinc-800/50 bg-zinc-950">
                           <img src={item.image || 'https://placehold.co/100'} className="w-16 h-16 rounded-xl object-cover border border-zinc-800" />
                           <div className="space-y-1 flex-1">
